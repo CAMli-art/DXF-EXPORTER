@@ -1,4 +1,4 @@
-using System;using System.Collections.Generic;using System.Linq;using System.IO;using System.Runtime.InteropServices;using System.Windows;using System.Windows.Controls;using System.Windows.Media;using System.Windows.Shapes;using System.Threading.Tasks;using System.Diagnostics;using System.Globalization;
+using System;using System.Collections.Generic;using System.Linq;using System.IO;using System.Runtime.InteropServices;using System.Windows;using System.Windows.Controls;using System.Windows.Media;using Line = System.Windows.Shapes.Line;using System.Threading.Tasks;using System.Diagnostics;using System.Globalization;
 namespace DXF {
 public partial class Main : Window {
  string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"DXF Export");bool running,paused,stop;
