@@ -1,0 +1,36 @@
+name: Build DXF Exporter Windows
+on:
+  push:
+    branches: [main, develop/v2-csharp]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-2022
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+      - name: Setup NuGet
+        uses: NuGet/setup-nuget@v2
+      - name: Restore
+        run: nuget restore src/DXF.Exporter/DXF.Exporter.csproj -PackagesDirectory packages
+      - name: Build Release
+        run: msbuild src/DXF.Exporter/DXF.Exporter.csproj /m /p:Configuration=Release /p:Platform=x64 /p:RestorePackagesPath=packages
+      - name: Package application
+        shell: pwsh
+        run: |
+          $path = "src/DXF.Exporter/bin/x64/Release"
+          if (-not (Test-Path "$path/DXF_Exporter.exe")) { throw "Executable missing" }
+          New-Item -ItemType Directory -Force -Path staging | Out-Null
+          Copy-Item "$path/*" staging/ -Recurse
+          Copy-Item README.md staging/
+          Compress-Archive -Path staging/* -DestinationPath DXF_Exporter_V2_CSharp_Windows_x64.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DXF-Exporter-V2-Windows-x64-preview
+          path: DXF_Exporter_V2_CSharp_Windows_x64.zip
+          if-no-files-found: error
