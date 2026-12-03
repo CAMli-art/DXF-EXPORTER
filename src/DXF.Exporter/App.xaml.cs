@@ -1,0 +1,1 @@
+namespace DXF { public partial class App : System.Windows.Application {} }
