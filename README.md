@@ -1,28 +1,30 @@
-# DXF Exporter V2.0 — C# / WPF
+# DXF Exporter V2.1 Preview — C# / WPF x64
 
-Windows desktop app for SolidWorks 2020–2022. Does **not** use Python. The Windows Actions workflow produces an executable ZIP, **not a Setup.exe**.
+Target: SOLIDWORKS 2022 (API major 30), .NET Framework 4.8. No Python.
+This is a compatibility preview, not a production-certified release.
 
-## Development status
+## V2.1 changes
+- Strongly typed SOLIDWORKS interop 30.5.1 for add-in startup.
+- Menu-only command group with a new group ID; avoids iconless toolbar and old cached command group.
+- Startup registration is disabled by default to avoid blocking SOLIDWORKS startup.
+- Diagnostic log: %LOCALAPPDATA%\DXF Exporter\addin.log (stage, HRESULT, exception).
+- Installer checks 64-bit RegAsm exit status; CI checks packaged DLLs and installer EXE.
+- Activates each Part before DXF export, checks matching path, restores original configuration and active document, rejects empty outputs.
+- Existing standalone WPF UI and preliminary nesting preview retained.
 
-This is an engineering preview and **has not been tested against a licensed SolidWorks installation**. Do not use nesting-preview DXF files for laser/CNC production.
+## Install and test on a SOLIDWORKS 2022 PC
+1. Exit SOLIDWORKS and DXF Exporter. Download the V2.1 artifact from Actions on develop/v2-csharp.
+2. Extract and run DXF_Exporter_V2_1_Preview_Setup_x64.exe as administrator.
+3. Open SOLIDWORKS, Tools > Add-Ins, tick DXF Exporter V2.1 in Active Add-ins only.
+4. Open DXF Exporter from the menu; verify the WPF app launches.
+5. If loading fails, send addin.log (path above). If no log exists, run the 64-bit RegAsm manually as admin and record its output.
+6. Only enable Start Up after the add-in loads successfully. You can also run DXF_Exporter.exe directly.
 
-### Available in source
-- Dark WPF UI, DXF file import/search and selectable preview
-- SolidWorks COM automation attempt for single-body sheet-metal flat patterns from saved Part or Assembly files
-- Counts duplicated occurrences by model path/configuration
-- Optional bend-line bit to SolidWorks ExportToDWG2
-- Preliminary bounding-box nesting preview, manual pause/stop between export jobs
+## Acceptance tests still required
+- Clean install and upgrade V2.0, launch/disable/re-enable, restart, uninstall.
+- Single-body Sheet Metal, flat and bent parts; nested assembly, duplicate configuration, missing/suppressed component.
+- Confirm DXF opens, units and scale 1:1, contours/holes, bend layers, no duplicate entities.
+- Validate on licensed SOLIDWORKS 2022 service packs. CI builds only; it does not run SOLIDWORKS.
 
-### Not yet complete / validated
-- SolidWorks multi-body export
-- Robust DXF bulge/spline/polyline handling and production nesting
-- Layer-mapped bend notes and dimensions
-- SolidWorks registered COM add-in
-- Setup.exe installer and real-world SolidWorks API test
-
-DXF nesting previews use approximated linework, lose layers and are **NOT** production-ready; exported source DXF files from SolidWorks must still be inspected before cutting.
-
-## Build
-Run GitHub Actions `Build DXF Exporter Windows` on branch `develop/v2-csharp`, or build locally using VS Build Tools 2022 MSBuild with .NET Framework 4.8 targeting pack.
-
-After a successful workflow: open Actions → the run → Artifacts → `DXF-Exporter-V2-Windows-x64-preview`. Extract the ZIP and start `DXF_Exporter.exe`. This standalone tool does not install a SolidWorks add-in yet.
+## Known limitations
+Multi-body Sheet Metal, planar-face export, production nesting, exact DXF curves/layers and contour checking remain unimplemented or unvalidated. Nesting output approximates curves as lines, loses layers, and is ONLY a preview; do not cut from it. Source DXFs must also be inspected before production.

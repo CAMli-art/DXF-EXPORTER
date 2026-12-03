@@ -22,10 +22,11 @@ public partial class Main : Window {
  static int DocumentType(dynamic m){string p=(string)m.GetPathName();string ext=Path.GetExtension(p);if(string.Equals(ext,".sldprt",StringComparison.OrdinalIgnoreCase))return 1;if(string.Equals(ext,".sldasm",StringComparison.OrdinalIgnoreCase))return 2;return 0;}
  class Job{public dynamic Doc;public string Path,Config;public int Qty;}
  async void Export(object s,RoutedEventArgs e){
-  if(running)return;running=true;stop=paused=false;var timer=Stopwatch.StartNew();int ok=0,bad=0;
+  if(running)return;running=true;stop=paused=false;var timer=Stopwatch.StartNew();int ok=0,bad=0; dynamic sw=null; string originalTitle=null;
   try{
-   dynamic sw=Marshal.GetActiveObject("SldWorks.Application");dynamic doc=sw.ActiveDoc;
+   sw=Marshal.GetActiveObject("SldWorks.Application");dynamic doc=sw.ActiveDoc;
    if(doc==null)throw new Exception("Mở Part hoặc Assembly trước.");
+   originalTitle=(string)doc.GetTitle();
    var jobs=new Dictionary<string,Job>(StringComparer.OrdinalIgnoreCase);
    Action<dynamic,string,string> add=(m,p,c)=>{if(string.IsNullOrWhiteSpace(p)){Say("Bỏ qua Part chưa lưu");return;}
     string key=p+"|"+c;if(jobs.ContainsKey(key))jobs[key].Qty++;else jobs[key]=new Job{Doc=m,Path=p,Config=c,Qty=1};};
@@ -39,8 +40,12 @@ public partial class Main : Window {
    foreach(var j in jobs.Values){
     while(paused&&!stop)await Task.Delay(150);if(stop)break;dynamic m=j.Doc;string old=null;
     try{
-     old=m.ConfigurationManager.ActiveConfiguration.Name;
+     int activationError=0;
+     dynamic activated=sw.ActivateDoc3((string)m.GetTitle(),false,2,ref activationError);
+     if(activated==null || !string.Equals((string)activated.GetPathName(),j.Path,StringComparison.OrdinalIgnoreCase))throw new Exception("Không kích hoạt đúng Part: "+activationError);
+     m=activated; old=m.ConfigurationManager.ActiveConfiguration.Name;
      if(!m.ShowConfiguration2(j.Config))throw new Exception("Không mở được configuration");
+     m.ClearSelection2(true);
      var bodies=(Array)(m.GetBodies2(0,false)??new object[0]);int count=0;
      foreach(dynamic b in bodies)if(b.IsSheetMetal())count++;
      if(count!=1)throw new Exception("Chỉ hỗ trợ Sheet Metal đơn thân; nhiều thân chưa triển khai");
@@ -49,16 +54,16 @@ public partial class Main : Window {
      string p=Path.Combine(folder,name+"_Q"+j.Qty+".dxf");int suffix=1;
      while(File.Exists(p))p=Path.Combine(folder,name+"_Q"+j.Qty+"_"+suffix+++".dxf");
      bool result=m.ExportToDWG2(p,j.Path,1,true,null,false,false,1|(Bends.IsChecked==true?4:0),null);
-     if(!result||!File.Exists(p))throw new Exception("ExportToDWG2 thất bại");
+     if(!result||!File.Exists(p)||new FileInfo(p).Length==0){if(File.Exists(p))File.Delete(p);throw new Exception("ExportToDWG2 thất bại hoặc file rỗng");}
      ok++;Add(p,j.Qty);Say("Đã xuất "+p);
-    }catch(Exception ex){bad++;Say(j.Path+": "+ex.Message);}
+    }catch(Exception ex){bad++;Say(j.Path+": "+ex.Message+" | HRESULT=0x"+ex.HResult.ToString("X8"));}
     finally{if(old!=null)try{m.ShowConfiguration2(old);}catch(Exception ex){Say("Khôi phục cấu hình: "+ex.Message);}}
     n++;Progress.Value=100.0*n/Math.Max(1,jobs.Count);
     Stats.Text=$"Đã xuất {ok} | Bỏ qua {bad} | {timer.Elapsed:mm\\:ss} | {n}/{jobs.Count}";
     Render();await Task.Delay(10);
    }
   }catch(Exception ex){Say(ex.Message);MessageBox.Show(ex.Message);}
-  finally{running=false;Say(stop?"Đã dừng":"Kết thúc");}
+  finally{if(sw!=null&&originalTitle!=null)try{int restoreError=0;sw.ActivateDoc3(originalTitle,false,2,ref restoreError);}catch(Exception ex){Say("Khôi phục tài liệu: "+ex.Message);} running=false;Say(stop?"Đã dừng":"Kết thúc");}
  }
  void Nest(object s,RoutedEventArgs e){if(running)return;
   try{

@@ -31,16 +31,20 @@ jobs:
           Copy-Item "$path/*" staging/ -Recurse
           Copy-Item src/DXF.Addin/bin/x64/Release/net48/* staging/ -Recurse -Force
           Copy-Item README.md staging/
-          Compress-Archive -Path staging/* -DestinationPath DXF_Exporter_V2_CSharp_Windows_x64.zip -Force
+          foreach ($required in @("DXF_Exporter.exe", "DXF_Exporter.Addin.dll", "SolidWorks.Interop.sldworks.dll", "SolidWorks.Interop.swpublished.dll")) {
+            if (-not (Test-Path "staging/$required")) { throw "Missing package dependency: $required" }
+          }
+          Compress-Archive -Path staging/* -DestinationPath DXF_Exporter_V2_1_CSharp_Windows_x64.zip -Force
       - name: Build installer
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer/DXF.iss
           if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
+          if (-not (Test-Path "artifacts/DXF_Exporter_V2_1_Preview_Setup_x64.exe")) { throw "Setup EXE missing" }
       - uses: actions/upload-artifact@v4
         with:
-          name: DXF-Exporter-V2-Windows-x64-preview
+          name: DXF-Exporter-V2.1-Windows-x64-preview
           path: |
-            DXF_Exporter_V2_CSharp_Windows_x64.zip
+            DXF_Exporter_V2_1_CSharp_Windows_x64.zip
             artifacts/*.exe
           if-no-files-found: error
