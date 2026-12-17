@@ -34,7 +34,17 @@ jobs:
           foreach ($required in @("DXF_Exporter.exe", "DXF_Exporter.Addin.dll", "SolidWorks.Interop.sldworks.dll", "SolidWorks.Interop.swpublished.dll")) {
             if (-not (Test-Path "staging/$required")) { throw "Missing package dependency: $required" }
           }
-          Compress-Archive -Path staging/* -DestinationPath DXF_Exporter_V2_1_1_CSharp_Windows_x64.zip -Force
+          Compress-Archive -Path staging/* -DestinationPath DXF_Exporter_V2_1_2_CSharp_Windows_x64.zip -Force
+      - name: Verify exporter uses typed SolidWorks API
+        shell: powershell
+        run: |
+          $exe = [Reflection.Assembly]::ReflectionOnlyLoadFrom((Resolve-Path "staging/DXF_Exporter.exe").Path)
+          $refs = @($exe.GetReferencedAssemblies() | Where-Object Name -eq 'SolidWorks.Interop.sldworks')
+          if ($refs.Count -ne 1) { throw "DXF exporter has no typed SOLIDWORKS reference" }
+          $pia = [Reflection.AssemblyName]::GetAssemblyName((Resolve-Path "staging/SolidWorks.Interop.sldworks.dll").Path)
+          if ($refs[0].FullName -ne $pia.FullName) { throw "SOLIDWORKS interop version mismatch in package" }
+          if (Select-String -Path src/DXF.Exporter/Main.xaml.cs -Pattern '\bdynamic\s+[A-Za-z_]' | Where-Object { $_.Line -notmatch '^\s*//' }) { throw "Late-bound SOLIDWORKS calls remain" }
+          Write-Host "Typed SOLIDWORKS reference: $($pia.FullName)"
       - name: Smoke-test 64-bit COM registration
         shell: pwsh
         run: |
@@ -46,7 +56,7 @@ jobs:
           try {
             & $regasm $dll /codebase
             if ($LASTEXITCODE -ne 0) { throw "64-bit COM registration failed" }
-            if ((Get-Item $addin).GetValue("Title") -ne "DXF Exporter V2.1.1") { throw "Incorrect add-in registration" }
+            if ((Get-Item $addin).GetValue("Title") -ne "DXF Exporter V2.1.2") { throw "Incorrect add-in registration" }
             if ((Get-Item $startup).GetValue("") -ne 0) { throw "Add-in must not auto-start before validation" }
           } finally {
             & $regasm $dll /unregister
@@ -58,11 +68,11 @@ jobs:
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer/DXF.iss
           if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
-          if (-not (Test-Path "artifacts/DXF_Exporter_V2_1_1_Preview_Setup_x64.exe")) { throw "Setup EXE missing" }
+          if (-not (Test-Path "artifacts/DXF_Exporter_V2_1_2_Preview_Setup_x64.exe")) { throw "Setup EXE missing" }
       - uses: actions/upload-artifact@v4
         with:
-          name: DXF-Exporter-V2.1.1-Windows-x64-preview
+          name: DXF-Exporter-V2.1.2-Windows-x64-preview
           path: |
-            DXF_Exporter_V2_1_1_CSharp_Windows_x64.zip
+            DXF_Exporter_V2_1_2_CSharp_Windows_x64.zip
             artifacts/*.exe
           if-no-files-found: error

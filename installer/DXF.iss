@@ -1,13 +1,13 @@
 [Setup]
 AppId=DXFExporterV2
-AppName=DXF Exporter V2.1.1 Preview
-AppVersion=2.1.1
+AppName=DXF Exporter V2.1.2 Preview
+AppVersion=2.1.2
 DefaultDirName={autopf}\DXF Exporter
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 OutputDir=..\artifacts
-OutputBaseFilename=DXF_Exporter_V2_1_1_Preview_Setup_x64
+OutputBaseFilename=DXF_Exporter_V2_1_2_Preview_Setup_x64
 UninstallDisplayIcon={app}\DXF_Exporter.exe
 CloseApplications=yes
 RestartApplications=no

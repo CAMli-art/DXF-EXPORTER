@@ -1,7 +1,14 @@
-# DXF Exporter V2.1.1 Preview — C# / WPF x64
+# DXF Exporter V2.1.2 Preview — C# / WPF x64
 
 Target: SOLIDWORKS 2022 (API major 30), .NET Framework 4.8. No Python.
 This is a compatibility preview, not a production-certified release.
+
+## V2.1.2 export hotfix
+- Fix the still-failing standalone export path by using strongly typed SOLIDWORKS 2022 API interfaces throughout, including ISldWorks, IModelDoc2, IAssemblyDoc, IComponent2, IPartDoc and IBody2. No late-bound dynamic COM calls in the export flow.
+- Call ActivateDoc3 with its documented out error parameter and verify the activated path and configuration before exporting.
+- Keep export failures in the UI log; persistent detail is written to `%LOCALAPPDATA%\DXF Exporter\export.log` with stage, HRESULT, exception stack, app/interop version, and SOLIDWORKS revision.
+- Retain only single-solid-body sheet metal as the supported export type; no change to original file saving and nesting remains a preview only.
+- CI verifies the executable's typed SOLIDWORKS reference matches the packaged DLL. Real SOLIDWORKS export remains a required workstation test.
 
 ## V2.1.1 hotfix
 - Fix the V2.1 CI compiler error CS0104 (System.Environment vs SOLIDWORKS Environment); the previous V2.1 build did not produce an installer.
@@ -19,12 +26,12 @@ This is a compatibility preview, not a production-certified release.
 - Existing standalone WPF UI and preliminary nesting preview retained.
 
 ## Install and test on a SOLIDWORKS 2022 PC
-1. Exit SOLIDWORKS and DXF Exporter. Download the V2.1.1 artifact from Actions on develop/v2-csharp.
-2. Extract and run DXF_Exporter_V2_1_1_Preview_Setup_x64.exe as administrator.
-3. Open SOLIDWORKS, Tools > Add-Ins, tick DXF Exporter V2.1.1 in Active Add-ins only.
+1. Exit SOLIDWORKS and DXF Exporter. Download the V2.1.2 artifact from Actions on develop/v2-csharp.
+2. Extract and run DXF_Exporter_V2_1_2_Preview_Setup_x64.exe as administrator.
+3. Open SOLIDWORKS, Tools > Add-Ins, tick DXF Exporter V2.1.2 in Active Add-ins only.
 4. Open DXF Exporter from the menu; verify the WPF app launches.
-5. If loading fails, send addin.log (path above). If the old title `DXF Exporter` appears in a modal error, confirm that the old V2.0 add-in was removed and the installed title in Tools > Add-Ins is V2.1.1. If no log exists, run the 64-bit RegAsm manually as admin and record its output.
-6. Only enable Start Up after the add-in loads successfully. You can also run DXF_Exporter.exe directly.
+5. If loading fails, send addin.log (path above). If the old title `DXF Exporter` appears in a modal error, confirm that the old V2.0 add-in was removed and the installed title in Tools > Add-Ins is V2.1.2. If no log exists, run the 64-bit RegAsm manually as admin and record its output.
+6. Only enable Start Up after the add-in loads successfully. For export failures, send export.log (not addin.log) from %LOCALAPPDATA%\DXF Exporter. You can also run DXF_Exporter.exe directly.
 
 ## Acceptance tests still required
 - Clean install and upgrade V2.0, launch/disable/re-enable, restart, uninstall.

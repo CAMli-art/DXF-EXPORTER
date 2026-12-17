@@ -22,7 +22,7 @@ namespace DXF {
   private static void Log(string message) {
    try {
     Directory.CreateDirectory(Path.GetDirectoryName(LogPath));
-    File.AppendAllText(LogPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " [V2.1.1] " + message + Environment.NewLine);
+    File.AppendAllText(LogPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " [V2.1.2] " + message + Environment.NewLine);
    } catch { }
   }
   public bool ConnectToSW(object ThisSW, int Cookie) {
@@ -41,11 +41,11 @@ namespace DXF {
     }
     stage = "CreateCommandGroup2"; Log(stage);
     int error = 0;
-    group = manager.CreateCommandGroup2(GroupId, "DXF Exporter V2.1.1", "Export DXF", "DXF Exporter", -1, true, ref error);
+    group = manager.CreateCommandGroup2(GroupId, "DXF Exporter V2.1.2", "Export DXF", "DXF Exporter", -1, true, ref error);
     Log("CreateCommandGroup2 error=" + error);
     if (group == null) throw new InvalidOperationException("Cannot create command group: " + error);
     stage = "AddCommandItem2 (menu only)"; Log(stage);
-    int index = group.AddCommandItem2("Open DXF Exporter", -1, "Open DXF Exporter V2.1.1", "DXF Exporter", -1, nameof(Launch), nameof(Enable), 1, 1);
+    int index = group.AddCommandItem2("Open DXF Exporter", -1, "Open DXF Exporter V2.1.2", "DXF Exporter", -1, nameof(Launch), nameof(Enable), 1, 1);
     if (index < 0) throw new InvalidOperationException("AddCommandItem2 returned " + index);
     stage = "Activate menu"; Log(stage);
     group.HasMenu = true;
@@ -71,14 +71,14 @@ namespace DXF {
     string exe = Path.Combine(Path.GetDirectoryName(typeof(Addin).Assembly.Location), "DXF_Exporter.exe");
     if (!File.Exists(exe)) throw new FileNotFoundException("DXF_Exporter.exe missing", exe);
     Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = true });
-   } catch (Exception ex) { Log(ex.ToString()); MessageBox.Show(ex.Message, "DXF Exporter V2.1.1"); }
+   } catch (Exception ex) { Log(ex.ToString()); MessageBox.Show(ex.Message, "DXF Exporter V2.1.2"); }
   }
   private static string KeyName(Type t) => "{" + t.GUID.ToString().ToUpperInvariant() + "}";
   [ComRegisterFunction] public static void Register(Type t) {
    using (var h = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
    using (var k = h.CreateSubKey(@"SOFTWARE\SolidWorks\Addins\" + KeyName(t))) {
     k.SetValue(null, 0, RegistryValueKind.DWord);
-    k.SetValue("Title", "DXF Exporter V2.1.1"); k.SetValue("Description", "DXF Exporter C# - SOLIDWORKS 2022");
+    k.SetValue("Title", "DXF Exporter V2.1.2"); k.SetValue("Description", "DXF Exporter C# - SOLIDWORKS 2022");
    }
    using (var k = Registry.CurrentUser.CreateSubKey(@"Software\SolidWorks\AddInsStartup\" + KeyName(t)))
     k.SetValue(null, 0, RegistryValueKind.DWord); // enable manually after first successful load

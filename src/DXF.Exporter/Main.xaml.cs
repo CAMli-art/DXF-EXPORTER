@@ -1,4 +1,5 @@
 using System;using System.Collections.Generic;using System.Linq;using System.IO;using System.Runtime.InteropServices;using System.Windows;using System.Windows.Controls;using System.Windows.Media;using Line = System.Windows.Shapes.Line;using System.Threading.Tasks;using System.Diagnostics;using System.Globalization;
+using SW = SolidWorks.Interop.sldworks;
 namespace DXF {
 public partial class Main : Window {
  string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"DXF Export");bool running,paused,stop;
@@ -19,51 +20,168 @@ public partial class Main : Window {
  var q=new TextBox{Text=i.Qty.ToString()};q.TextChanged+=(s,e)=>{int n;if(int.TryParse(q.Text,out n)&&n>0&&n<=10000){i.Qty=n;plan=null;}};panel.Children.Add(q);Cards.Children.Add(panel);}}
  Canvas Draw(GeometryFile g,double w,double h){var c=new Canvas{Width=w,Height=h,Background=Brushes.Black};double k=Math.Min((w-12)/Math.Max(g.Width,1),(h-12)/Math.Max(g.Height,1));
  foreach(var seg in g.Lines)c.Children.Add(new Line{X1=6+(seg.X-g.MinX)*k,Y1=h-6-(seg.Y-g.MinY)*k,X2=6+(seg.U-g.MinX)*k,Y2=h-6-(seg.V-g.MinY)*k,Stroke=Brushes.White,StrokeThickness=1});return c;}
- static int DocumentType(dynamic m){string p=(string)m.GetPathName();string ext=Path.GetExtension(p);if(string.Equals(ext,".sldprt",StringComparison.OrdinalIgnoreCase))return 1;if(string.Equals(ext,".sldasm",StringComparison.OrdinalIgnoreCase))return 2;return 0;}
- class Job{public dynamic Doc;public string Path,Config;public int Qty;}
- async void Export(object s,RoutedEventArgs e){
-  if(running)return;running=true;stop=paused=false;var timer=Stopwatch.StartNew();int ok=0,bad=0; dynamic sw=null; string originalTitle=null;
+ // Keep every SOLIDWORKS API call strongly typed: do not use late-bound dynamic/IDispatch.
+ static readonly string ExportLogPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DXF Exporter","export.log");
+ static void WriteExportLog(string message){
   try{
-   sw=Marshal.GetActiveObject("SldWorks.Application");dynamic doc=sw.ActiveDoc;
-   if(doc==null)throw new Exception("Mở Part hoặc Assembly trước.");
-   originalTitle=(string)doc.GetTitle();
+   Directory.CreateDirectory(Path.GetDirectoryName(ExportLogPath));
+   File.AppendAllText(ExportLogPath,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" [V2.1.2] "+message+Environment.NewLine);
+  }catch{}
+ }
+ void ExportStage(ref string stage,string next){stage=next;WriteExportLog("STEP "+stage);}
+ void ExportFailure(string stage,Exception ex){
+  string summary=stage+" | HRESULT=0x"+ex.HResult.ToString("X8")+" | "+ex.Message;
+  Say(summary);WriteExportLog("FAILED "+summary+Environment.NewLine+ex);
+ }
+ static int DocumentType(SW.IModelDoc2 model){
+  string ext=Path.GetExtension(model.GetPathName());
+  if(string.Equals(ext,".sldprt",StringComparison.OrdinalIgnoreCase))return 1;
+  if(string.Equals(ext,".sldasm",StringComparison.OrdinalIgnoreCase))return 2;
+  return 0;
+ }
+ static string ConfigName(SW.IModelDoc2 model){
+  var configuration=model.ConfigurationManager?.ActiveConfiguration;
+  if(configuration==null||string.IsNullOrWhiteSpace(configuration.Name))
+   throw new InvalidOperationException("Không đọc được configuration đang hoạt động.");
+  return configuration.Name;
+ }
+ static string ActivationName(SW.IModelDoc2 model){
+  string path=model.GetPathName();
+  return string.IsNullOrWhiteSpace(path)?model.GetTitle():Path.GetFileName(path);
+ }
+ class Job{public SW.IModelDoc2 Doc;public string Path,Config;public int Qty;}
+ async void Export(object s,RoutedEventArgs e){
+  if(running)return;
+  running=true;stop=paused=false;Progress.Value=0;Stats.Text="Đang kết nối SolidWorks...";
+  var timer=Stopwatch.StartNew();int ok=0,bad=0;bool fatal=false,activationAttempted=false;
+  SW.ISldWorks sw=null;string originalName=null,originalPath=null,stage="Bắt đầu";
+  bool includeBends=Bends.IsChecked==true;
+  WriteExportLog("BEGIN assembly="+typeof(Main).Assembly.FullName+" interop="+typeof(SW.ISldWorks).Assembly.FullName+
+   " 64bit="+Environment.Is64BitProcess);
+  try{
+   ExportStage(ref stage,"Kết nối tiến trình SolidWorks (ROT)");
+   object instance;
+   try{instance=Marshal.GetActiveObject("SldWorks.Application");}
+   catch(COMException ex) when(ex.HResult==unchecked((int)0x800401E3)){
+    throw new InvalidOperationException("Không tìm thấy SolidWorks đang chạy. Hãy mở SolidWorks và DXF Exporter cùng quyền người dùng.",ex);
+   }
+   ExportStage(ref stage,"Ép kiểu ISldWorks");
+   sw=(SW.ISldWorks)instance;
+   try{string version=sw.RevisionNumber();WriteExportLog("SOLIDWORKS revision="+version);Say("Đã kết nối SolidWorks "+version);}
+   catch(Exception ex){WriteExportLog("RevisionNumber diagnostic: "+ex);}
+   ExportStage(ref stage,"Đọc ActiveDoc");
+   var doc=sw.ActiveDoc as SW.IModelDoc2;
+   if(doc==null)throw new InvalidOperationException("Mở một file Part hoặc Assembly trong SolidWorks trước.");
+   ExportStage(ref stage,"Đọc đường dẫn tài liệu");
+   originalPath=doc.GetPathName();
+   if(string.IsNullOrWhiteSpace(originalPath))throw new InvalidOperationException("Hãy lưu file Part hoặc Assembly trước khi xuất DXF.");
+   originalName=ActivationName(doc);
    var jobs=new Dictionary<string,Job>(StringComparer.OrdinalIgnoreCase);
-   Action<dynamic,string,string> add=(m,p,c)=>{if(string.IsNullOrWhiteSpace(p)){Say("Bỏ qua Part chưa lưu");return;}
-    string key=p+"|"+c;if(jobs.ContainsKey(key))jobs[key].Qty++;else jobs[key]=new Job{Doc=m,Path=p,Config=c,Qty=1};};
+   Action<SW.IModelDoc2,string,string> add=(m,p,c)=>{
+    if(string.IsNullOrWhiteSpace(p)||string.IsNullOrWhiteSpace(c)){bad++;Say("Bỏ qua Part chưa lưu hoặc thiếu configuration");return;}
+    string key=p+"|"+c;
+    if(jobs.ContainsKey(key))jobs[key].Qty++;
+    else jobs[key]=new Job{Doc=m,Path=p,Config=c,Qty=1};
+   };
+   ExportStage(ref stage,"Kiểm tra loại tài liệu");
    int type=DocumentType(doc);
-   if(type==1)add(doc,doc.GetPathName(),doc.ConfigurationManager.ActiveConfiguration.Name);
-   else if(type==2){doc.ResolveAllLightWeightComponents(false);foreach(dynamic comp in (Array)(doc.GetComponents(false)??new object[0])){
-    if(comp.IsSuppressed())continue;dynamic m=comp.GetModelDoc2();if(m==null){Say("Chưa resolve: "+comp.Name2);continue;}
-    if(DocumentType(m)==1)add(m,comp.GetPathName(),comp.ReferencedConfiguration);
-   }}else throw new Exception("Chỉ hỗ trợ Part / Assembly");
+   if(type==1){
+    ExportStage(ref stage,"Đọc configuration Part");
+    add(doc,originalPath,ConfigName(doc));
+   }else if(type==2){
+    ExportStage(ref stage,"Ép kiểu IAssemblyDoc");
+    var assembly=(SW.IAssemblyDoc)doc;
+    ExportStage(ref stage,"ResolveAllLightWeightComponents");
+    int resolve=assembly.ResolveAllLightWeightComponents(false);
+    WriteExportLog("Resolve status="+resolve);
+    ExportStage(ref stage,"GetComponents");
+    var components=assembly.GetComponents(false) as Array;
+    if(components!=null)foreach(object value in components){
+     try{
+      ExportStage(ref stage,"Đọc component");
+      var comp=(SW.IComponent2)value;
+      if(comp.IsSuppressed())continue;
+      var m=comp.GetModelDoc2() as SW.IModelDoc2;
+      if(m==null){bad++;Say("Chưa tải được component: "+comp.Name2);continue;}
+      if(DocumentType(m)==1)add(m,comp.GetPathName(),comp.ReferencedConfiguration);
+     }catch(Exception ex){bad++;ExportFailure(stage,ex);}
+    }
+   }else throw new InvalidOperationException("Chỉ hỗ trợ file Part (.SLDPRT) và Assembly (.SLDASM).");
+   ExportStage(ref stage,"Kiểm tra danh sách Part");
+   if(jobs.Count==0)throw new InvalidOperationException("Không có Part đã lưu và configuration hợp lệ để xuất.");
+   Say("Tìm thấy "+jobs.Count+" Part/configuration khác nhau.");
+   ExportStage(ref stage,"Tạo thư mục xuất");
    Directory.CreateDirectory(folder);items.Clear();plan=null;int n=0;
    foreach(var j in jobs.Values){
-    while(paused&&!stop)await Task.Delay(150);if(stop)break;dynamic m=j.Doc;string old=null;
+    while(paused&&!stop)await Task.Delay(150);if(stop)break;
+    SW.IModelDoc2 m=j.Doc;string old=null,p=null;bool exported=false;
     try{
-     int activationError=0;
-     dynamic activated=sw.ActivateDoc3((string)m.GetTitle(),false,2,ref activationError);
-     if(activated==null || !string.Equals((string)activated.GetPathName(),j.Path,StringComparison.OrdinalIgnoreCase))throw new Exception("Không kích hoạt đúng Part: "+activationError);
-     m=activated; old=m.ConfigurationManager.ActiveConfiguration.Name;
-     if(!m.ShowConfiguration2(j.Config))throw new Exception("Không mở được configuration");
+     ExportStage(ref stage,"Kích hoạt Part: "+j.Path);
+     int activationError;
+     activationAttempted=true;
+     var activated=sw.ActivateDoc3(Path.GetFileName(j.Path),false,2,out activationError) as SW.IModelDoc2;
+     if(activated==null||!string.Equals(activated.GetPathName(),j.Path,StringComparison.OrdinalIgnoreCase))
+      throw new InvalidOperationException("Không kích hoạt đúng Part: "+activationError);
+     m=activated;
+     ExportStage(ref stage,"Đọc và chuyển configuration: "+j.Config);
+     old=ConfigName(m);
+     if(!string.Equals(old,j.Config,StringComparison.OrdinalIgnoreCase)&&!m.ShowConfiguration2(j.Config))
+      throw new InvalidOperationException("Không mở được configuration: "+j.Config);
+     if(!string.Equals(ConfigName(m),j.Config,StringComparison.OrdinalIgnoreCase))
+      throw new InvalidOperationException("SolidWorks chưa chuyển đúng configuration.");
+     ExportStage(ref stage,"Rebuild Part");
+     if(!m.EditRebuild3())throw new InvalidOperationException("Rebuild không thành công. Kiểm tra lỗi trong Part.");
+     ExportStage(ref stage,"Ép kiểu IPartDoc");
+     var part=(SW.IPartDoc)m;
      m.ClearSelection2(true);
-     var bodies=(Array)(m.GetBodies2(0,false)??new object[0]);int count=0;
-     foreach(dynamic b in bodies)if(b.IsSheetMetal())count++;
-     if(count!=1)throw new Exception("Chỉ hỗ trợ Sheet Metal đơn thân; nhiều thân chưa triển khai");
+     ExportStage(ref stage,"GetBodies2 / IsSheetMetal");
+     var bodies=part.GetBodies2(0,false) as Array;
+     int total=0,sheetMetal=0;
+     if(bodies!=null)foreach(object value in bodies){
+      var body=(SW.IBody2)value;total++;
+      if(body.IsSheetMetal())sheetMetal++;
+     }
+     if(total!=1||sheetMetal!=1)
+      throw new InvalidOperationException("Chỉ hỗ trợ Sheet Metal một solid body. Tổng solid="+total+", sheet metal="+sheetMetal+".");
      string name=Path.GetFileNameWithoutExtension(j.Path)+"_"+j.Config;
      foreach(char ch in Path.GetInvalidFileNameChars())name=name.Replace(ch,'_');
-     string p=Path.Combine(folder,name+"_Q"+j.Qty+".dxf");int suffix=1;
+     p=Path.Combine(folder,name+"_Q"+j.Qty+".dxf");int suffix=1;
      while(File.Exists(p))p=Path.Combine(folder,name+"_Q"+j.Qty+"_"+suffix+++".dxf");
-     bool result=m.ExportToDWG2(p,j.Path,1,true,null,false,false,1|(Bends.IsChecked==true?4:0),null);
-     if(!result||!File.Exists(p)||new FileInfo(p).Length==0){if(File.Exists(p))File.Delete(p);throw new Exception("ExportToDWG2 thất bại hoặc file rỗng");}
-     ok++;Add(p,j.Qty);Say("Đã xuất "+p);
-    }catch(Exception ex){bad++;Say(j.Path+": "+ex.Message+" | HRESULT=0x"+ex.HResult.ToString("X8"));}
-    finally{if(old!=null)try{m.ShowConfiguration2(old);}catch(Exception ex){Say("Khôi phục cấu hình: "+ex.Message);}}
+     ExportStage(ref stage,"IPartDoc.ExportToDWG2");
+     int options=1|(includeBends?4:0);
+     bool result=part.ExportToDWG2(p,j.Path,1,true,null,false,false,options,null);
+     ExportStage(ref stage,"Kiểm tra file DXF");
+     if(!result||!File.Exists(p)||new FileInfo(p).Length==0)
+      throw new InvalidOperationException("ExportToDWG2 thất bại hoặc file rỗng.");
+     exported=true;ok++;Add(p,j.Qty);Say("Đã xuất "+p);WriteExportLog("OK "+p);
+    }catch(Exception ex){
+     bad++;ExportFailure(stage,ex);
+     if(!exported&&p!=null)try{if(File.Exists(p))File.Delete(p);}catch(Exception cleanup){WriteExportLog("Cleanup DXF: "+cleanup);}
+    }finally{
+     if(old!=null)try{
+      if(!string.Equals(ConfigName(m),old,StringComparison.OrdinalIgnoreCase)&&!m.ShowConfiguration2(old))
+       throw new InvalidOperationException("Không khôi phục được configuration "+old);
+     }catch(Exception ex){ExportFailure("Khôi phục configuration",ex);}
+    }
     n++;Progress.Value=100.0*n/Math.Max(1,jobs.Count);
-    Stats.Text=$"Đã xuất {ok} | Bỏ qua {bad} | {timer.Elapsed:mm\\:ss} | {n}/{jobs.Count}";
+    Stats.Text=$"Đã xuất {ok} | Bỏ qua/lỗi {bad} | {timer.Elapsed:mm\\:ss} | {n}/{jobs.Count}";
     Render();await Task.Delay(10);
    }
-  }catch(Exception ex){Say(ex.Message);MessageBox.Show(ex.Message);}
-  finally{if(sw!=null&&originalTitle!=null)try{int restoreError=0;sw.ActivateDoc3(originalTitle,false,2,ref restoreError);}catch(Exception ex){Say("Khôi phục tài liệu: "+ex.Message);} running=false;Say(stop?"Đã dừng":"Kết thúc");}
+  }catch(Exception ex){
+   fatal=true;ExportFailure(stage,ex);Stats.Text="Xuất DXF thất bại – xem nhật ký bên dưới";
+   Say("Nhật ký chi tiết: "+ExportLogPath);
+  }finally{
+   if(sw!=null&&originalName!=null&&activationAttempted)try{
+    int restoreError;
+    var restored=sw.ActivateDoc3(originalName,false,1,out restoreError) as SW.IModelDoc2;
+    if(restored==null||!string.Equals(restored.GetPathName(),originalPath,StringComparison.OrdinalIgnoreCase))
+     throw new InvalidOperationException("Không khôi phục đúng tài liệu ban đầu: "+restoreError);
+   }catch(Exception ex){ExportFailure("Khôi phục tài liệu",ex);}
+   running=false;
+   if(!fatal)Stats.Text=$"Đã xuất {ok} | Bỏ qua/lỗi {bad} | {timer.Elapsed:mm\\:ss}";
+   Say(stop?"Đã dừng":fatal?"Kết thúc có lỗi":"Kết thúc: "+ok+" DXF, "+bad+" bỏ qua/lỗi.");
+   WriteExportLog("END exported="+ok+" skipped/errors="+bad+" fatal="+fatal+" stopped="+stop);
+  }
  }
  void Nest(object s,RoutedEventArgs e){if(running)return;
   try{
