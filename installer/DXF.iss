@@ -1,13 +1,13 @@
 [Setup]
 AppId=DXFExporterV2
-AppName=DXF Exporter V2.1 Preview
-AppVersion=2.1.0
+AppName=DXF Exporter V2.1.1 Preview
+AppVersion=2.1.1
 DefaultDirName={autopf}\DXF Exporter
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 OutputDir=..\artifacts
-OutputBaseFilename=DXF_Exporter_V2_1_Preview_Setup_x64
+OutputBaseFilename=DXF_Exporter_V2_1_1_Preview_Setup_x64
 UninstallDisplayIcon={app}\DXF_Exporter.exe
 CloseApplications=yes
 RestartApplications=no
@@ -27,6 +27,23 @@ begin
     '"' + ExpandConstant('{app}\DXF_Exporter.Addin.dll') + '" /codebase',
     ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
   Log('RegAsm exit code: ' + IntToStr(ResultCode));
+end;
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  OldDll: String;
+  ResultCode: Integer;
+begin
+  Result := '';
+  OldDll := ExpandConstant('{app}\DXF_Exporter.Addin.dll');
+  if FileExists(OldDll) then
+  begin
+    ResultCode := -1;
+    if not Exec(ExpandConstant('{win}\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe'),
+      '"' + OldDll + '" /unregister', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode)
+      or (ResultCode <> 0) then
+      Result := 'Unable to unregister the previous DXF Exporter add-in. Close SolidWorks and DXF Exporter, then retry. If needed, uninstall the old version first.';
+    Log('Previous RegAsm unregister exit code: ' + IntToStr(ResultCode));
+  end;
 end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin

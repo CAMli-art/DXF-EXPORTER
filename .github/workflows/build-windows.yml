@@ -34,17 +34,35 @@ jobs:
           foreach ($required in @("DXF_Exporter.exe", "DXF_Exporter.Addin.dll", "SolidWorks.Interop.sldworks.dll", "SolidWorks.Interop.swpublished.dll")) {
             if (-not (Test-Path "staging/$required")) { throw "Missing package dependency: $required" }
           }
-          Compress-Archive -Path staging/* -DestinationPath DXF_Exporter_V2_1_CSharp_Windows_x64.zip -Force
+          Compress-Archive -Path staging/* -DestinationPath DXF_Exporter_V2_1_1_CSharp_Windows_x64.zip -Force
+      - name: Smoke-test 64-bit COM registration
+        shell: pwsh
+        run: |
+          $dll = (Resolve-Path "staging/DXF_Exporter.Addin.dll").Path
+          $regasm = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe"
+          $guid = '{A4A0F398-ACB5-4A8C-9A1B-82294C1C824E}'
+          $addin = "HKLM:\SOFTWARE\SolidWorks\Addins\$guid"
+          $startup = "HKCU:\Software\SolidWorks\AddInsStartup\$guid"
+          try {
+            & $regasm $dll /codebase
+            if ($LASTEXITCODE -ne 0) { throw "64-bit COM registration failed" }
+            if ((Get-Item $addin).GetValue("Title") -ne "DXF Exporter V2.1.1") { throw "Incorrect add-in registration" }
+            if ((Get-Item $startup).GetValue("") -ne 0) { throw "Add-in must not auto-start before validation" }
+          } finally {
+            & $regasm $dll /unregister
+            if ($LASTEXITCODE -ne 0) { throw "COM unregistration failed" }
+          }
+          if (Test-Path $addin) { throw "Add-in registration was not removed" }
       - name: Build installer
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer/DXF.iss
           if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
-          if (-not (Test-Path "artifacts/DXF_Exporter_V2_1_Preview_Setup_x64.exe")) { throw "Setup EXE missing" }
+          if (-not (Test-Path "artifacts/DXF_Exporter_V2_1_1_Preview_Setup_x64.exe")) { throw "Setup EXE missing" }
       - uses: actions/upload-artifact@v4
         with:
-          name: DXF-Exporter-V2.1-Windows-x64-preview
+          name: DXF-Exporter-V2.1.1-Windows-x64-preview
           path: |
-            DXF_Exporter_V2_1_CSharp_Windows_x64.zip
+            DXF_Exporter_V2_1_1_CSharp_Windows_x64.zip
             artifacts/*.exe
           if-no-files-found: error

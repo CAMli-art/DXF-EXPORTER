@@ -1,7 +1,13 @@
-# DXF Exporter V2.1 Preview — C# / WPF x64
+# DXF Exporter V2.1.1 Preview — C# / WPF x64
 
 Target: SOLIDWORKS 2022 (API major 30), .NET Framework 4.8. No Python.
 This is a compatibility preview, not a production-certified release.
+
+## V2.1.1 hotfix
+- Fix the V2.1 CI compiler error CS0104 (System.Environment vs SOLIDWORKS Environment); the previous V2.1 build did not produce an installer.
+- Upgrade unregisters the prior add-in DLL before overwriting it and registers the replacement with 64-bit RegAsm.
+- Build verifies COM registration/unregistration and default-disabled startup on Windows. This is not a SOLIDWORKS runtime test.
+- Startup log includes assembly version and path, and uses a fresh command group ID while clearing the two prior groups.
 
 ## V2.1 changes
 - Strongly typed SOLIDWORKS interop 30.5.1 for add-in startup.
@@ -13,11 +19,11 @@ This is a compatibility preview, not a production-certified release.
 - Existing standalone WPF UI and preliminary nesting preview retained.
 
 ## Install and test on a SOLIDWORKS 2022 PC
-1. Exit SOLIDWORKS and DXF Exporter. Download the V2.1 artifact from Actions on develop/v2-csharp.
-2. Extract and run DXF_Exporter_V2_1_Preview_Setup_x64.exe as administrator.
-3. Open SOLIDWORKS, Tools > Add-Ins, tick DXF Exporter V2.1 in Active Add-ins only.
+1. Exit SOLIDWORKS and DXF Exporter. Download the V2.1.1 artifact from Actions on develop/v2-csharp.
+2. Extract and run DXF_Exporter_V2_1_1_Preview_Setup_x64.exe as administrator.
+3. Open SOLIDWORKS, Tools > Add-Ins, tick DXF Exporter V2.1.1 in Active Add-ins only.
 4. Open DXF Exporter from the menu; verify the WPF app launches.
-5. If loading fails, send addin.log (path above). If no log exists, run the 64-bit RegAsm manually as admin and record its output.
+5. If loading fails, send addin.log (path above). If the old title `DXF Exporter` appears in a modal error, confirm that the old V2.0 add-in was removed and the installed title in Tools > Add-Ins is V2.1.1. If no log exists, run the 64-bit RegAsm manually as admin and record its output.
 6. Only enable Start Up after the add-in loads successfully. You can also run DXF_Exporter.exe directly.
 
 ## Acceptance tests still required
