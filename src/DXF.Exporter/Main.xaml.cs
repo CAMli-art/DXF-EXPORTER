@@ -117,9 +117,9 @@ public partial class Main : Window {
     SW.IModelDoc2 m=j.Doc;string old=null,p=null;bool exported=false;
     try{
      ExportStage(ref stage,"Kích hoạt Part: "+j.Path);
-     int activationError;
+     int activationError=0;
      activationAttempted=true;
-     var activated=sw.ActivateDoc3(Path.GetFileName(j.Path),false,2,out activationError) as SW.IModelDoc2;
+     var activated=sw.ActivateDoc3(Path.GetFileName(j.Path),false,2,ref activationError) as SW.IModelDoc2;
      if(activated==null||!string.Equals(activated.GetPathName(),j.Path,StringComparison.OrdinalIgnoreCase))
       throw new InvalidOperationException("Không kích hoạt đúng Part: "+activationError);
      m=activated;
@@ -172,8 +172,8 @@ public partial class Main : Window {
    Say("Nhật ký chi tiết: "+ExportLogPath);
   }finally{
    if(sw!=null&&originalName!=null&&activationAttempted)try{
-    int restoreError;
-    var restored=sw.ActivateDoc3(originalName,false,1,out restoreError) as SW.IModelDoc2;
+    int restoreError=0;
+    var restored=sw.ActivateDoc3(originalName,false,1,ref restoreError) as SW.IModelDoc2;
     if(restored==null||!string.Equals(restored.GetPathName(),originalPath,StringComparison.OrdinalIgnoreCase))
      throw new InvalidOperationException("Không khôi phục đúng tài liệu ban đầu: "+restoreError);
    }catch(Exception ex){ExportFailure("Khôi phục tài liệu",ex);}

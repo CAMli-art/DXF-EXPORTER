@@ -5,7 +5,7 @@ This is a compatibility preview, not a production-certified release.
 
 ## V2.1.2 export hotfix
 - Fix the still-failing standalone export path by using strongly typed SOLIDWORKS 2022 API interfaces throughout, including ISldWorks, IModelDoc2, IAssemblyDoc, IComponent2, IPartDoc and IBody2. No late-bound dynamic COM calls in the export flow.
-- Call ActivateDoc3 with its documented out error parameter and verify the activated path and configuration before exporting.
+- Call ActivateDoc3 with the ref error parameter required by the pinned 30.5.1 interop assembly and verify the activated path and configuration before exporting.
 - Keep export failures in the UI log; persistent detail is written to `%LOCALAPPDATA%\DXF Exporter\export.log` with stage, HRESULT, exception stack, app/interop version, and SOLIDWORKS revision.
 - Retain only single-solid-body sheet metal as the supported export type; no change to original file saving and nesting remains a preview only.
 - CI verifies the executable's typed SOLIDWORKS reference matches the packaged DLL. Real SOLIDWORKS export remains a required workstation test.
